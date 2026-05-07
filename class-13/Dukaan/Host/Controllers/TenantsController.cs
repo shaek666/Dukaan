@@ -27,4 +27,11 @@ public class TenantsController(TenantService tenantService) : ControllerBase
         var response = await tenantService.RegisterMerchant(request);
         return Ok(response);
     }
+
+    [HttpPost("login")]
+    public async Task<ActionResult> Login(MerchantLoginRequest request)
+    {
+        var response = await tenantService.LoginMerchant(request);
+        return Ok(response);
+    }
 }

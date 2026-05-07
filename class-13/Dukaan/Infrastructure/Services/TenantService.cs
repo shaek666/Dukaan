@@ -3,6 +3,8 @@ using Dukaan.Application.Dtos;
 using Microsoft.AspNetCore.Identity;
 using Dukaan.Infrastructure.Data.Model;
 using Dukaan.Infrastructure.Data.Repositories;
+using Dukaan.Infrastructure.Security.Jwt;
+
 
 namespace Dukaan.Infrastructure.Services;
 
@@ -13,6 +15,7 @@ namespace Dukaan.Infrastructure.Services;
 /// This service orchestrates the creation of a new Store (Tenant) and the primary user (Merchant).
 /// </remarks>
 public class TenantService(
+    IConfiguration config,
     Repository<Tenant> tenantRepository,
     UserManager<Merchant> userManager)
 {
@@ -53,5 +56,36 @@ public class TenantService(
         return !result.Succeeded
             ? throw new Exception("Merchant creation failed")
             : new RegisterResponse(tenant.Id, tenant.StoreName);
+    }
+
+    public async Task<LoginResponse> LoginMerchant(MerchantLoginRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+        {
+            throw new UnauthorizedAccessException("Email and password are required");
+        }
+    
+        var user = await userManager.FindByEmailAsync(request.Email);
+    
+        if (user is null) throw new UnauthorizedAccessException("Invalid credentials!");
+    
+        var isValidPassword = await userManager.CheckPasswordAsync(user, request.Password);
+    
+        if (!isValidPassword) throw new UnauthorizedAccessException("Invalid credentials!");
+    
+        var minutes = double.Parse(config["Jwt:ExpireInMinutes"]!);
+        var expires = DateTime.UtcNow.AddMinutes(minutes);
+    
+        var payload = new
+        {
+            sub = user.Id.ToString(),
+            email = user.Email,
+            tenant_id = user.TenantId,
+            exp = new DateTimeOffset(expires).ToUnixTimeSeconds()
+        };
+    
+        var jwt = JwtFromScratch.GenerateToken(payload, config["Jwt:Key"]!);
+    
+        return new LoginResponse(jwt, expires);
     }
 }
